@@ -107,6 +107,191 @@ class Idea89_Assistant_Model_OrderSanitizer
     }
 
     /**
+     * Staff shape for idea89/staff/order (contract:
+     * docs/live-chat/staff-order-endpoint.md). Separate from sanitize() so the
+     * shopper responses are unchanged. Never returns email, names, addresses,
+     * phone, payment data, comments or history comments; the email and
+     * postcode are only ever compared by hash.
+     *
+     * @return array<string, mixed>
+     */
+    public function sanitizeForStaff(Mage_Sales_Model_Order $order, ?string $emailHash, ?string $shipHash): array
+    {
+        $currencyCode = (string) $order->getOrderCurrencyCode();
+        $createdAt    = (string) $order->getCreatedAt();
+        $status       = (string) $order->getStatus();
+
+        $discount = $order->getDiscountAmount();
+        $discountFormatted = null;
+        if (is_numeric($discount) && abs((float) $discount) > 0.0001) {
+            $discountFormatted = '-' . $this->formatMoney(abs((float) $discount), $currencyCode);
+        }
+
+        $items = [];
+        foreach ($order->getAllVisibleItems() as $item) {
+            $productId = $item->getProductId();
+            [$url, $image] = $this->productLinks($productId);
+            $items[] = [
+                'name'                => (string) $item->getName(),
+                'sku'                 => (string) $item->getSku(),
+                'qty'                 => (int) $item->getQtyOrdered(),
+                'price_formatted'     => $this->formatMoney($item->getPrice(), $currencyCode),
+                'row_total_formatted' => $this->formatMoney($item->getRowTotal(), $currencyCode),
+                'product_id'          => $productId ? (string) $productId : null,
+                'url'                 => $url,
+                'image'               => $image,
+            ];
+        }
+
+        return [
+            'increment_id'       => (string) $order->getIncrementId(),
+            'status'             => self::mapStatus($status),
+            'status_label'       => (string) ($order->getStatusLabel() ?: ucfirst($status)),
+            'placed_at'          => $createdAt !== '' ? gmdate('c', (int) strtotime($createdAt . ' UTC')) : null,
+            'currency'           => $currencyCode,
+            'subtotal_formatted' => $this->formatMoney($order->getSubtotal(), $currencyCode),
+            'shipping_formatted' => $this->formatMoney($order->getShippingAmount(), $currencyCode),
+            'discount_formatted' => $discountFormatted,
+            'total_formatted'    => $this->formatTotal($order),
+            'shipping_method'    => (string) ($order->getShippingDescription() ?? ''),
+            'items'              => $items,
+            'tracking'           => $this->extractTracking($order),
+            'history'            => $this->staffHistory($order),
+            'email_match'        => $this->emailMatch($order, $emailHash),
+            'ship_match'         => $this->shipMatch($order, $shipHash),
+            'admin_url'          => $this->adminUrl($order),
+        ];
+    }
+
+    private function emailMatch(Mage_Sales_Model_Order $order, ?string $emailHash): string
+    {
+        if ($emailHash === null) {
+            return 'not_given';
+        }
+        $actual = Idea89_Assistant_Model_StaffOrderPass::hashEmail((string) $order->getCustomerEmail());
+        return hash_equals($actual, strtolower($emailHash)) ? 'yes' : 'no';
+    }
+
+    private function shipMatch(Mage_Sales_Model_Order $order, ?string $shipHash): string
+    {
+        if ($shipHash === null) {
+            return 'not_given';
+        }
+        $address = $order->getShippingAddress();
+        if (!$address) {
+            return 'not_given';
+        }
+        $actual = Idea89_Assistant_Model_StaffOrderPass::hashPostcode((string) $address->getPostcode());
+        return hash_equals($actual, strtolower($shipHash)) ? 'yes' : 'no';
+    }
+
+    /**
+     * Status changes only, oldest first, at most 20 (the most recent 20).
+     * Comments are never read.
+     *
+     * @return array<int, array{status_label:string,at:string|null}>
+     */
+    private function staffHistory(Mage_Sales_Model_Order $order): array
+    {
+        $rows = [];
+        foreach ($order->getStatusHistoryCollection() as $entry) {
+            $status = (string) $entry->getStatus();
+            if ($status === '') {
+                continue;
+            }
+            $created = (string) $entry->getCreatedAt();
+            $rows[]  = [
+                'status' => $status,
+                'ts'     => $created !== '' ? (int) strtotime($created . ' UTC') : 0,
+            ];
+        }
+        usort($rows, static fn (array $a, array $b): int => $a['ts'] <=> $b['ts']);
+
+        $history = [];
+        $last    = null;
+        foreach ($rows as $row) {
+            if ($row['status'] === $last) {
+                continue; // a comment on the same status, not a change
+            }
+            $last      = $row['status'];
+            $history[] = [
+                'status_label' => $this->statusLabel($order, $row['status']),
+                'at'           => $row['ts'] > 0 ? gmdate('c', $row['ts']) : null,
+            ];
+        }
+        return array_slice($history, -20);
+    }
+
+    private function statusLabel(Mage_Sales_Model_Order $order, string $status): string
+    {
+        try {
+            $label = $order->getConfig()->getStatusLabel($status);
+        } catch (\Throwable $e) {
+            $label = null;
+        }
+        return (string) ($label ?: ucfirst($status));
+    }
+
+    /**
+     * Storefront URL and image URL for a line's product, or nulls when the
+     * product is gone, disabled or not visible.
+     *
+     * @return array{0:string|null,1:string|null}
+     */
+    private function productLinks($productId): array
+    {
+        if (!$productId) {
+            return [null, null];
+        }
+        try {
+            /** @var Mage_Catalog_Model_Product $product */
+            $product = Mage::getModel('catalog/product')->load((int) $productId);
+            if (!$product || !$product->getId()
+                || (int) $product->getVisibility() === Mage_Catalog_Model_Product_Visibility::VISIBILITY_NOT_VISIBLE
+                || (int) $product->getStatus() !== Mage_Catalog_Model_Product_Status::STATUS_ENABLED
+            ) {
+                return [null, null];
+            }
+            $url   = (string) $product->getProductUrl();
+            $file  = (string) $product->getSmallImage();
+            $image = ($file !== '' && $file !== 'no_selection')
+                ? (string) Mage::getModel('catalog/product_media_config')->getMediaUrl($file)
+                : '';
+            return [$url !== '' ? $url : null, $image !== '' ? $image : null];
+        } catch (\Throwable $e) {
+            return [null, null];
+        }
+    }
+
+    private function adminUrl(Mage_Sales_Model_Order $order): ?string
+    {
+        try {
+            $url = (string) Mage::helper('adminhtml')->getUrl(
+                'adminhtml/sales_order/view',
+                ['order_id' => (int) $order->getId(), '_nosecret' => true]
+            );
+        } catch (\Throwable $e) {
+            return null;
+        }
+        return preg_match('#^https?://#i', $url) ? $url : null;
+    }
+
+    private function formatMoney($amount, string $currencyCode): string
+    {
+        if (!is_numeric($amount)) {
+            return '';
+        }
+        try {
+            /** @var Mage_Directory_Model_Currency $currency */
+            $currency = Mage::getModel('directory/currency');
+            $currency->setData('currency_code', $currencyCode);
+            return (string) $currency->format((float) $amount, [], false);
+        } catch (\Throwable $e) {
+            return $currencyCode . ' ' . number_format((float) $amount, 2);
+        }
+    }
+
+    /**
      * @return array<int, array{carrier:string,carrier_title:string,number:string,url:string|null}>
      */
     private function extractTracking(Mage_Sales_Model_Order $order): array

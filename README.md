@@ -21,7 +21,7 @@ Turn your OpenMage or Magento 1 storefront into a conversion machine. IDEA89 add
 | **Promotion awareness** | Active cart price rules are synced so the assistant can surface relevant discounts |
 | **In-chat order tracking** | When a shopper asks "where is my order?" the assistant surfaces a compact order card with status, items, and a carrier tracking link. Logged-in customers see their last 3 orders; guests verify with order number and email |
 | **Personalization** | The assistant recognises returning shoppers and tailors recommendations based on browse and purchase history |
-| **Store Locator** _(Pro plan)_ | Physical showroom finder with map, postcode search, hours, photos, and directions in chat and on a dedicated page |
+| **Store Locator** | Physical showroom finder with map, postcode search, hours, photos, and directions in chat and on a dedicated page |
 | **Built-in analytics** | Track conversations, conversion rates, and top queries from the merchant dashboard |
 | **GDPR-ready** | EU-hosted, no customer data used for AI training, PII redaction before model calls |
 
@@ -116,7 +116,7 @@ Choose what gets synced to IDEA89:
 | **Max Recent Orders Shown** | 3 | How many recent orders to show a logged-in customer (1 to 10) |
 | **Show Carrier Tracking Button** | Yes | Surfaces a "Track parcel" button when a carrier tracking link is available |
 
-### Store Locator _(Pro plan)_
+### Store Locator
 
 | Setting | Default | Notes |
 |---------|---------|-------|

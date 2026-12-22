@@ -34,7 +34,7 @@ package should look like. Not merchant-facing documentation.
 - Cron-based queue drain (every minute) and nightly full re-sync
 - In-chat order tracking with carrier link (logged-in and guest flows)
 - Personalization identity token and live-products endpoint
-- Store Locator page and CMS widget (Pro plan)
+- Store Locator page and CMS widget
 - Admin configuration under System > Configuration > IDEA89
 - Test Connection and Sync Now actions in admin
 - Encrypted API key storage using Magento's built-in encryption
@@ -125,7 +125,7 @@ Verify in admin:
 3. Click Sync Now. Check the IDEA89 dashboard: products appear under the store.
 4. Storefront: the widget launcher is present on the home page and a PDP.
 5. Store Locator: navigate to `/store-finder`. The locator renders or returns a 404
-   (depending on whether the Pro plan and at least one location are configured).
+   (depending on whether at least one location is configured).
 
 ---
 

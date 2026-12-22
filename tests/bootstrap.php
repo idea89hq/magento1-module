@@ -25,14 +25,41 @@ if (!class_exists('Mage')) {
             return self::$singletons[$name] ?? null;
         }
 
+        /** @var array<int, string> */
+        public static array $logs = [];
+        public static ?object $app = null;
+        public static bool $developerMode = false;
+        /** @var array<string, object> */
+        public static array $helpers = [];
+
         public static function log($message, $level = null, $file = '')
         {
+            self::$logs[] = (string) $message;
+        }
+
+        public static function app()
+        {
+            return self::$app;
+        }
+
+        public static function getIsDeveloperMode()
+        {
+            return self::$developerMode;
+        }
+
+        public static function helper(string $name)
+        {
+            return self::$helpers[$name] ?? null;
         }
 
         public static function reset(): void
         {
             self::$models = [];
             self::$singletons = [];
+            self::$logs = [];
+            self::$app = null;
+            self::$developerMode = false;
+            self::$helpers = [];
         }
     }
 }
