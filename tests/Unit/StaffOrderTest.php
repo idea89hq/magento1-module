@@ -432,7 +432,21 @@ class StaffOrderTest extends TestCase
         $this->call($this->pass());
         $h = json_decode($this->response->body, true)['order']['history'];
         $this->assertCount(20, $h);
-        $this->assertSame('S29', $h[19]['status_label']);
+        $this->assertSame('S29', $h[18]['status_label']);
+        $this->assertSame('Complete', $h[19]['status_label']);
+    }
+
+    public function testHistoryEndsAtTheCurrentStatusWhenNoRowWasWrittenForIt(): void
+    {
+        $this->orderModel->found->data['updated_at'] = '2026-12-04 08:00:00';
+        $this->orderModel->found->history = [
+            new Idea89_Test_DataObject(['status' => 'pending', 'created_at' => '2026-12-01 10:20:30']),
+            new Idea89_Test_DataObject(['status' => 'processing', 'created_at' => '2026-12-02 09:00:00']),
+        ];
+        $this->call($this->pass());
+        $h = json_decode($this->response->body, true)['order']['history'];
+        $this->assertSame(['Pending', 'Processing', 'Complete'], array_column($h, 'status_label'));
+        $this->assertSame('2026-12-04T08:00:00+00:00', $h[2]['at']);
     }
 
     public function testLogsNeverContainPassOrHashes(): void
